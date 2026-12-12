@@ -10,15 +10,15 @@
 
   <!-- Top Bar -->
   <header class="bg-slate-900 text-white px-4 py-3.5 shadow sticky top-0 z-20">
-    <div class="max-w-3xl mx-auto flex items-center justify-between">
-      <div class="flex items-center gap-2">
+    <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
         <span class="text-xl">🔐</span>
-        <div>
-          <h1 class="text-sm font-bold tracking-wide">Family ID & Password Vault</h1>
-          <p class="text-[11px] text-slate-400">Name-wise records • Encrypted locally • Supports 10+ MB PDFs</p>
+        <div class="truncate">
+          <h1 class="text-sm font-bold tracking-wide truncate">Family ID & Password Vault</h1>
+          <p id="syncStatusText" class="text-[11px] text-slate-400 truncate">Encrypted locally • Firebase sync ready</p>
         </div>
       </div>
-      <button id="lockBtn" onclick="lockVault()" class="hidden bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700">
+      <button id="lockBtn" onclick="lockVault()" class="hidden shrink-0 bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700">
         Lock 🔒
       </button>
     </div>
@@ -30,24 +30,39 @@
     <section id="authCard" class="bg-white rounded-2xl shadow-md border border-slate-200 p-6 max-w-md mx-auto">
       <h2 id="authTitle" class="text-lg font-extrabold text-slate-900">Unlock Vault</h2>
       <p id="authSubtitle" class="text-xs text-slate-500 mt-1">
-        Enter your Master Password to decrypt your family records.
+        Enter your Vault Key and Master Password to decrypt your family records.
       </p>
 
       <div class="mt-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Vault Key (for Firebase Sync)</label>
+          <input id="vaultKeyInput" type="text" placeholder="e.g. my_family_vault_key"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          <p class="text-[11px] text-slate-400 mt-1">Use the same Vault Key across devices to sync encrypted data.</p>
+        </div>
+
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Master Password</label>
           <input id="masterPasswordInput" type="password" placeholder="Enter strong master password"
             class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
         </div>
+
         <div id="confirmPasswordWrap" class="hidden">
           <label class="block text-xs font-bold text-slate-600 mb-1">Confirm Master Password</label>
           <input id="confirmPasswordInput" type="password" placeholder="Re-enter master password"
             class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
         </div>
+
         <p id="authError" class="text-xs text-rose-600 font-semibold hidden"></p>
+
         <button onclick="handleUnlockOrSetup()" id="authSubmitBtn"
           class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
           Unlock Vault
+        </button>
+
+        <button onclick="pullFromFirebaseOnAuth()" id="pullAuthBtn" type="button"
+          class="w-full bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-bold py-2 rounded-xl text-xs transition">
+          ☁ Pull Encrypted Vault from Firebase
         </button>
       </div>
     </section>
@@ -55,7 +70,7 @@
     <!-- Main Vault App -->
     <section id="vaultApp" class="hidden space-y-5">
 
-      <!-- Name Selector & Actions -->
+      <!-- Name Selector & Cloud/Backup Actions -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
           <label class="text-xs font-bold text-slate-700">Select Person:</label>
@@ -68,13 +83,19 @@
 
         <div class="flex flex-wrap gap-2">
           <button onclick="addFamilyMemberPrompt()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">
-            + Add Family Member
+            + Add Member
+          </button>
+          <button onclick="pushVaultToFirebase(true)" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">
+            ☁ Push Cloud
+          </button>
+          <button onclick="pullVaultFromFirebase(true)" class="bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-blue-200">
+            ☁ Pull Cloud
           </button>
           <button onclick="exportEncryptedBackup()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-300">
-            Export Backup
+            Export JSON
           </button>
-          <label class="bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-blue-200 cursor-pointer">
-            Import Backup
+          <label class="bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold px-3 py-1.5 rounded-xl border border-amber-200 cursor-pointer">
+            Import JSON
             <input type="file" accept=".json" onchange="importEncryptedBackup(event)" class="hidden" />
           </label>
         </div>
@@ -173,7 +194,7 @@
 
           <!-- PDF Attachment Upload (> 10 MB supported via IndexedDB) -->
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Attach PDF Document (Optional, supports 10+ MB up to 25 MB)</label>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Attach PDF Document (Optional, 10+ MB up to 25 MB; stored locally in IndexedDB)</label>
             <input id="pdfInput" type="file" accept="application/pdf,.pdf" onchange="handlePdfSelection(event)"
               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-slate-50 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-amber-100 file:text-amber-800 hover:file:bg-amber-200" />
             <div id="pdfPreviewWrap" class="hidden mt-2 flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs">
@@ -209,11 +230,32 @@
     </section>
   </main>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // TODO: Replace with your actual Firebase project config
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+      projectId: "YOUR_PROJECT",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const isFirebaseConfigured = Boolean(
+      firebaseConfig.databaseURL && !firebaseConfig.databaseURL.includes("YOUR_PROJECT")
+    );
+
+    const db = isFirebaseConfigured ? getDatabase(initializeApp(firebaseConfig)) : null;
+
     const STORAGE_KEY = "family_vault_encrypted_v1";
+    const VAULT_KEY_STORAGE = "family_vault_key_v1";
     const IDB_NAME = "family_vault_files_db_v1";
     const IDB_STORE = "encrypted_pdfs";
-    const MAX_PDF_BYTES = 25 * 1024 * 1024; // 25 MB limit
+    const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
     let vaultData = {
       members: ["Self"],
@@ -221,6 +263,7 @@
     };
     let revealedIds = new Set();
     let currentMasterPassword = "";
+    let currentVaultKey = "";
 
     let draftAttachments = {
       frontImage: "",
@@ -233,13 +276,21 @@
     const enc = new TextEncoder();
     const dec = new TextDecoder();
 
+    function setSyncStatus(msg) {
+      document.getElementById("syncStatusText").innerText = msg;
+    }
+
+    function sanitizeVaultKey(raw) {
+      return String(raw || "").trim().replace(/[.#$[\]/]/g, "_");
+    }
+
     function openPdfDb() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open(IDB_NAME, 1);
         req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains(IDB_STORE)) {
-            db.createObjectStore(IDB_STORE, { keyPath: "id" });
+          const database = req.result;
+          if (!database.objectStoreNames.contains(IDB_STORE)) {
+            database.createObjectStore(IDB_STORE, { keyPath: "id" });
           }
         };
         req.onsuccess = () => resolve(req.result);
@@ -248,9 +299,9 @@
     }
 
     async function idbPutPdf(pdfId, encryptedBlobObj) {
-      const db = await openPdfDb();
+      const database = await openPdfDb();
       return new Promise((resolve, reject) => {
-        const tx = db.transaction(IDB_STORE, "readwrite");
+        const tx = database.transaction(IDB_STORE, "readwrite");
         tx.objectStore(IDB_STORE).put({ id: pdfId, payload: encryptedBlobObj });
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
@@ -258,9 +309,9 @@
     }
 
     async function idbGetPdf(pdfId) {
-      const db = await openPdfDb();
+      const database = await openPdfDb();
       return new Promise((resolve, reject) => {
-        const tx = db.transaction(IDB_STORE, "readonly");
+        const tx = database.transaction(IDB_STORE, "readonly");
         const req = tx.objectStore(IDB_STORE).get(pdfId);
         req.onsuccess = () => resolve(req.result ? req.result.payload : null);
         req.onerror = () => reject(req.error);
@@ -269,9 +320,9 @@
 
     async function idbDeletePdf(pdfId) {
       if (!pdfId) return;
-      const db = await openPdfDb();
+      const database = await openPdfDb();
       return new Promise((resolve, reject) => {
-        const tx = db.transaction(IDB_STORE, "readwrite");
+        const tx = database.transaction(IDB_STORE, "readwrite");
         tx.objectStore(IDB_STORE).delete(pdfId);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
@@ -283,6 +334,9 @@
     }
 
     function initAuthScreen() {
+      const savedKey = localStorage.getItem(VAULT_KEY_STORAGE) || "";
+      if (savedKey) document.getElementById("vaultKeyInput").value = savedKey;
+
       const exists = hasExistingVault();
       document.getElementById("authTitle").innerText = exists ? "Unlock Vault" : "Create Master Password";
       document.getElementById("authSubtitle").innerText = exists
@@ -345,7 +399,8 @@
         v: 1,
         salt: toBase64(salt),
         iv: toBase64(iv),
-        data: toBase64(new Uint8Array(cipherBuffer))
+        data: toBase64(new Uint8Array(cipherBuffer)),
+        updatedAt: new Date().toISOString()
       };
     }
 
@@ -371,6 +426,94 @@
       return JSON.parse(dec.decode(plainBytes));
     }
 
+    async function pushVaultToFirebase(showAlert = false) {
+      if (!isFirebaseConfigured || !db) {
+        if (showAlert) alert("Add your Firebase Realtime Database config in firebaseConfig first.");
+        return;
+      }
+      const keyName = sanitizeVaultKey(currentVaultKey || document.getElementById("vaultKeyInput").value);
+      if (!keyName) {
+        if (showAlert) alert("Please set a Vault Key first.");
+        return;
+      }
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+
+      try {
+        setSyncStatus("Pushing encrypted vault to Firebase...");
+        await set(ref(db, `family_vaults/${keyName}`), JSON.parse(raw));
+        setSyncStatus(`Synced to Firebase (${keyName})`);
+        if (showAlert) alert("Encrypted vault pushed to Firebase.");
+      } catch (err) {
+        setSyncStatus("Firebase push failed");
+        if (showAlert) alert("Firebase sync error: " + (err.message || err));
+      }
+    }
+
+    async function pullVaultFromFirebase(showAlert = false) {
+      if (!isFirebaseConfigured || !db) {
+        if (showAlert) alert("Add your Firebase Realtime Database config in firebaseConfig first.");
+        return null;
+      }
+      const keyName = sanitizeVaultKey(currentVaultKey || document.getElementById("vaultKeyInput").value);
+      if (!keyName) {
+        if (showAlert) alert("Enter your Vault Key first.");
+        return null;
+      }
+
+      try {
+        setSyncStatus("Pulling encrypted vault from Firebase...");
+        const snap = await get(ref(db, `family_vaults/${keyName}`));
+        if (!snap.exists()) {
+          setSyncStatus("No cloud data for this Vault Key");
+          if (showAlert) alert("No encrypted vault found in Firebase for this Vault Key.");
+          return null;
+        }
+        const pkg = snap.val();
+        if (!pkg || !pkg.data || !pkg.salt || !pkg.iv) {
+          if (showAlert) alert("Invalid encrypted data in Firebase.");
+          return null;
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(pkg));
+        localStorage.setItem(VAULT_KEY_STORAGE, keyName);
+        currentVaultKey = keyName;
+        setSyncStatus(`Pulled from Firebase (${keyName})`);
+        return pkg;
+      } catch (err) {
+        setSyncStatus("Firebase pull failed");
+        if (showAlert) alert("Could not pull from Firebase: " + (err.message || err));
+        return null;
+      }
+    }
+
+    window.pullFromFirebaseOnAuth = async function() {
+      const pw = document.getElementById("masterPasswordInput").value;
+      const errEl = document.getElementById("authError");
+      errEl.classList.add("hidden");
+
+      const pkg = await pullVaultFromFirebase(true);
+      if (!pkg) return;
+
+      if (!pw) {
+        initAuthScreen();
+        alert("Downloaded encrypted vault from Firebase. Enter your Master Password and click Unlock Vault.");
+        return;
+      }
+
+      try {
+        const parsed = await decryptPayload(pkg, pw);
+        vaultData = {
+          members: Array.isArray(parsed.members) && parsed.members.length ? parsed.members : ["Self"],
+          records: Array.isArray(parsed.records) ? parsed.records : []
+        };
+        currentMasterPassword = pw;
+        openVaultUI();
+      } catch {
+        errEl.innerText = "Downloaded from Firebase, but Master Password did not match.";
+        errEl.classList.remove("hidden");
+      }
+    };
+
     async function saveVault() {
       if (!currentMasterPassword) return;
       const encrypted = await encryptPayload(vaultData, currentMasterPassword);
@@ -379,9 +522,11 @@
       } catch {
         alert("Metadata storage limit reached! Try exporting a backup.");
       }
+      await pushVaultToFirebase(false);
     }
 
-    async function handleUnlockOrSetup() {
+    window.handleUnlockOrSetup = async function() {
+      const keyInput = sanitizeVaultKey(document.getElementById("vaultKeyInput").value);
       const pw = document.getElementById("masterPasswordInput").value;
       const errEl = document.getElementById("authError");
       errEl.classList.add("hidden");
@@ -390,6 +535,11 @@
         errEl.innerText = "Master password must be at least 6 characters.";
         errEl.classList.remove("hidden");
         return;
+      }
+
+      if (keyInput) {
+        currentVaultKey = keyInput;
+        localStorage.setItem(VAULT_KEY_STORAGE, keyInput);
       }
 
       if (!hasExistingVault()) {
@@ -418,7 +568,7 @@
           errEl.classList.remove("hidden");
         }
       }
-    }
+    };
 
     function openVaultUI() {
       document.getElementById("authCard").classList.add("hidden");
@@ -430,7 +580,7 @@
       renderAll();
     }
 
-    function lockVault() {
+    window.lockVault = function() {
       currentMasterPassword = "";
       clearAllDraftAttachments();
       revealedIds.clear();
@@ -438,7 +588,7 @@
       document.getElementById("lockBtn").classList.add("hidden");
       document.getElementById("authCard").classList.remove("hidden");
       initAuthScreen();
-    }
+    };
 
     function compressImageFile(file, maxWidth = 1200, quality = 0.75) {
       return new Promise((resolve, reject) => {
@@ -466,7 +616,7 @@
       });
     }
 
-    async function handleImageSelection(event, side) {
+    window.handleImageSelection = async function(event, side) {
       const file = event.target.files[0];
       if (!file) {
         clearAttachment(side);
@@ -490,7 +640,7 @@
         alert("Could not process image.");
         clearAttachment(side);
       }
-    }
+    };
 
     function formatBytes(bytes) {
       if (!bytes) return "0 B";
@@ -498,7 +648,7 @@
       return `${Math.round(bytes / 1024)} KB`;
     }
 
-    function handlePdfSelection(event) {
+    window.handlePdfSelection = function(event) {
       const file = event.target.files[0];
       if (!file) {
         clearAttachment("pdf");
@@ -514,9 +664,9 @@
       draftAttachments.pdfSize = file.size;
       document.getElementById("pdfPreviewInfo").innerText = `📄 ${file.name} (${formatBytes(file.size)})`;
       document.getElementById("pdfPreviewWrap").classList.remove("hidden");
-    }
+    };
 
-    function clearAttachment(side) {
+    window.clearAttachment = function(side) {
       if (side === "front") {
         draftAttachments.frontImage = "";
         document.getElementById("frontImageInput").value = "";
@@ -537,7 +687,7 @@
         document.getElementById("pdfPreviewInfo").innerText = "";
         document.getElementById("pdfPreviewWrap").classList.add("hidden");
       }
-    }
+    };
 
     function clearAllDraftAttachments() {
       clearAttachment("front");
@@ -545,7 +695,7 @@
       clearAttachment("pdf");
     }
 
-    async function addFamilyMemberPrompt() {
+    window.addFamilyMemberPrompt = async function() {
       const name = prompt("Enter family member name:");
       if (!name || !name.trim()) return;
       const clean = name.trim();
@@ -556,36 +706,43 @@
         document.getElementById("recordMember").value = clean;
         renderAll();
       }
-    }
+    };
 
-    function onMemberFilterChange() {
+    window.onMemberFilterChange = function() {
       const selected = document.getElementById("memberFilter").value;
       if (selected !== "ALL") {
         document.getElementById("recordMember").value = selected;
       }
       renderAll();
-    }
+    };
 
-    function toggleRecordFields() {
+    window.toggleRecordFields = function() {
       const kind = document.getElementById("recordKind").value;
+      const primaryInput = document.getElementById("recordPrimary");
+      const secondaryInput = document.getElementById("recordSecondary");
+
       if (kind === "ID") {
         document.getElementById("labelTitle").innerText = "ID Type / Label";
         document.getElementById("recordTitle").placeholder = "e.g. Aadhaar, PAN, Voter ID";
         document.getElementById("labelPrimary").innerText = "ID Number";
-        document.getElementById("recordPrimary").placeholder = "Enter ID number";
+        primaryInput.placeholder = "Enter ID number";
+        primaryInput.required = true;
         document.getElementById("labelSecondary").innerText = "Name on Card / Extra Ref";
-        document.getElementById("recordSecondary").placeholder = "Optional";
+        secondaryInput.placeholder = "Optional";
+        secondaryInput.required = false;
       } else {
         document.getElementById("labelTitle").innerText = "Service / Account Name";
-        document.getElementById("recordTitle").placeholder = "e.g. Bank Portal, Email, Tax Portal";
-        document.getElementById("labelPrimary").innerText = "Username / Mobile / Email";
-        document.getElementById("recordPrimary").placeholder = "Enter login ID";
+        document.getElementById("recordTitle").placeholder = "e.g. Bank Portal, Email, Aadhaar";
+        document.getElementById("labelPrimary").innerText = "Username / Short Code (Optional)";
+        primaryInput.placeholder = "e.g. A, P, or leave blank";
+        primaryInput.required = false;
         document.getElementById("labelSecondary").innerText = "Password";
-        document.getElementById("recordSecondary").placeholder = "Enter password";
+        secondaryInput.placeholder = "Enter password";
+        secondaryInput.required = true;
       }
-    }
+    };
 
-    async function saveRecord(e) {
+    window.saveRecord = async function(e) {
       e.preventDefault();
       const kind = document.getElementById("recordKind").value;
       const member = document.getElementById("recordMember").value;
@@ -594,7 +751,9 @@
       const secondary = document.getElementById("recordSecondary").value;
       const notes = document.getElementById("recordNotes").value.trim();
 
-      if (!title || !primary) return;
+      if (!title) return;
+      if (kind === "ID" && !primary) return;
+      if (kind === "PASSWORD" && !secondary) return;
 
       const btn = document.getElementById("saveRecordBtn");
       const origText = btn.innerText;
@@ -633,6 +792,7 @@
 
         await saveVault();
         document.getElementById("recordForm").reset();
+        document.getElementById("recordKind").value = kind;
         document.getElementById("recordMember").value = member;
         clearAllDraftAttachments();
         toggleRecordFields();
@@ -643,15 +803,15 @@
         btn.disabled = false;
         btn.innerText = origText;
       }
-    }
+    };
 
-    function toggleReveal(id) {
+    window.toggleReveal = function(id) {
       if (revealedIds.has(id)) revealedIds.delete(id);
       else revealedIds.add(id);
       renderAll();
-    }
+    };
 
-    async function deleteRecord(id) {
+    window.deleteRecord = async function(id) {
       if (!confirm("Delete this entry permanently?")) return;
       const rec = vaultData.records.find(r => r.id === id);
       if (rec && rec.pdfId) {
@@ -660,7 +820,7 @@
       vaultData.records = vaultData.records.filter(r => r.id !== id);
       await saveVault();
       renderAll();
-    }
+    };
 
     function dataUrlToBlob(dataUrl) {
       const parts = dataUrl.split(",");
@@ -699,7 +859,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
-    async function downloadAttachment(recordId, type) {
+    window.downloadAttachment = async function(recordId, type) {
       const rec = vaultData.records.find(r => r.id === recordId);
       if (!rec) return;
 
@@ -717,7 +877,7 @@
         if (!rec.pdfId) return alert("PDF not found.");
         try {
           const encPkg = await idbGetPdf(rec.pdfId);
-          if (!encPkg) return alert("Encrypted PDF not found in local storage.");
+          if (!encPkg) return alert("Encrypted PDF not found in local IndexedDB.");
           const plainBytes = await decryptBytes(encPkg, currentMasterPassword);
           const blob = new Blob([plainBytes], { type: "application/pdf" });
           const filename = rec.pdfName || `${safePrefix}_document.pdf`;
@@ -726,7 +886,7 @@
           alert("Could not decrypt PDF. Check your Master Password.");
         }
       }
-    }
+    };
 
     function escapeHtml(str) {
       return String(str || "")
@@ -864,7 +1024,7 @@
               <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">
                   <div class="font-extrabold text-slate-900">${escapeHtml(r.title)} <span class="ml-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">${escapeHtml(r.member)}</span></div>
-                  <div class="text-xs text-slate-700 mt-1">User: <span class="font-mono">${escapeHtml(r.primary)}</span></div>
+                  ${r.primary ? `<div class="text-xs text-slate-700 mt-1">Code / User: <span class="font-mono">${escapeHtml(r.primary)}</span></div>` : ""}
                   <div class="text-xs text-slate-700 mt-0.5">Pass: <span class="font-mono font-bold">${shown ? escapeHtml(r.secondary) : "••••••••"}</span></div>
                   ${r.notes ? `<div class="text-[11px] text-slate-500 italic mt-0.5">${escapeHtml(r.notes)}</div>` : ""}
                   ${buildAttachmentsHtml(r, shown)}
@@ -883,7 +1043,7 @@
         : `<p class="text-slate-400 italic">${selectedMember === "ALL" ? "No passwords saved yet." : `No passwords saved for ${escapeHtml(selectedMember)} yet.`}</p>`;
     }
 
-    function exportEncryptedBackup() {
+    window.exportEncryptedBackup = function() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return alert("No vault data found.");
       const blob = new Blob([raw], { type: "application/json" });
@@ -893,9 +1053,9 @@
       a.download = `family_vault_backup_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-    }
+    };
 
-    function importEncryptedBackup(event) {
+    window.importEncryptedBackup = function(event) {
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
@@ -907,14 +1067,17 @@
           }
           localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
           alert("Encrypted backup imported. Please unlock with the backup's Master Password.");
-          lockVault();
+          window.lockVault();
         } catch {
           alert("Could not read backup file.");
         }
       };
       reader.readAsText(file);
-    }
+    };
 
+    if (!isFirebaseConfigured) {
+      setSyncStatus("Local encrypted mode (add firebaseConfig to enable cloud sync)");
+    }
     initAuthScreen();
   </script>
 </body>
