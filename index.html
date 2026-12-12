@@ -15,7 +15,7 @@
         <span class="text-xl">🔐</span>
         <div>
           <h1 class="text-sm font-bold tracking-wide">Family ID & Password Vault</h1>
-          <p class="text-[11px] text-slate-400">Name-wise records • Encrypted locally with Master Password</p>
+          <p class="text-[11px] text-slate-400">Name-wise records • Encrypted locally • Supports 10+ MB PDFs</p>
         </div>
       </div>
       <button id="lockBtn" onclick="lockVault()" class="hidden bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700">
@@ -171,9 +171,9 @@
             </div>
           </div>
 
-          <!-- PDF Attachment Upload -->
+          <!-- PDF Attachment Upload (> 10 MB supported via IndexedDB) -->
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Attach PDF Document (Optional, max ~1.5 MB recommended)</label>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Attach PDF Document (Optional, supports 10+ MB up to 25 MB)</label>
             <input id="pdfInput" type="file" accept="application/pdf,.pdf" onchange="handlePdfSelection(event)"
               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-slate-50 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-amber-100 file:text-amber-800 hover:file:bg-amber-200" />
             <div id="pdfPreviewWrap" class="hidden mt-2 flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs">
@@ -188,7 +188,7 @@
               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
 
-          <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
+          <button type="submit" id="saveRecordBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
             Save Encrypted Entry
           </button>
         </form>
@@ -211,7 +211,9 @@
 
   <script>
     const STORAGE_KEY = "family_vault_encrypted_v1";
-    const MAX_PDF_BYTES = 1.5 * 1024 * 1024;
+    const IDB_NAME = "family_vault_files_db_v1";
+    const IDB_STORE = "encrypted_pdfs";
+    const MAX_PDF_BYTES = 25 * 1024 * 1024; // 25 MB limit
 
     let vaultData = {
       members: ["Self"],
@@ -223,12 +225,58 @@
     let draftAttachments = {
       frontImage: "",
       backImage: "",
-      pdfDataUrl: "",
-      pdfName: ""
+      pdfBlob: null,
+      pdfName: "",
+      pdfSize: 0
     };
 
     const enc = new TextEncoder();
     const dec = new TextDecoder();
+
+    function openPdfDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbPutPdf(pdfId, encryptedBlobObj) {
+      const db = await openPdfDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put({ id: pdfId, payload: encryptedBlobObj });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function idbGetPdf(pdfId) {
+      const db = await openPdfDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(pdfId);
+        req.onsuccess = () => resolve(req.result ? req.result.payload : null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbDeletePdf(pdfId) {
+      if (!pdfId) return;
+      const db = await openPdfDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).delete(pdfId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
 
     function hasExistingVault() {
       return Boolean(localStorage.getItem(STORAGE_KEY));
@@ -284,14 +332,14 @@
       return bytes;
     }
 
-    async function encryptPayload(obj, password) {
+    async function encryptBytes(plainBytes, password) {
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const key = await deriveKey(password, salt);
       const cipherBuffer = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv },
         key,
-        enc.encode(JSON.stringify(obj))
+        plainBytes
       );
       return {
         v: 1,
@@ -301,7 +349,7 @@
       };
     }
 
-    async function decryptPayload(pkg, password) {
+    async function decryptBytes(pkg, password) {
       const salt = fromBase64(pkg.salt);
       const iv = fromBase64(pkg.iv);
       const data = fromBase64(pkg.data);
@@ -311,7 +359,16 @@
         key,
         data
       );
-      return JSON.parse(dec.decode(plainBuffer));
+      return new Uint8Array(plainBuffer);
+    }
+
+    async function encryptPayload(obj, password) {
+      return encryptBytes(enc.encode(JSON.stringify(obj)), password);
+    }
+
+    async function decryptPayload(pkg, password) {
+      const plainBytes = await decryptBytes(pkg, password);
+      return JSON.parse(dec.decode(plainBytes));
     }
 
     async function saveVault() {
@@ -320,7 +377,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(encrypted));
       } catch {
-        alert("Storage limit reached! Remove a large PDF/image or export a backup first.");
+        alert("Metadata storage limit reached! Try exporting a backup.");
       }
     }
 
@@ -435,6 +492,12 @@
       }
     }
 
+    function formatBytes(bytes) {
+      if (!bytes) return "0 B";
+      if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      return `${Math.round(bytes / 1024)} KB`;
+    }
+
     function handlePdfSelection(event) {
       const file = event.target.files[0];
       if (!file) {
@@ -442,23 +505,15 @@
         return;
       }
       if (file.size > MAX_PDF_BYTES) {
-        alert("PDF is larger than 1.5 MB. Please choose a smaller PDF so vault storage stays reliable.");
+        alert("PDF exceeds the 25 MB limit. Please select a smaller PDF.");
         clearAttachment("pdf");
         return;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        draftAttachments.pdfDataUrl = reader.result;
-        draftAttachments.pdfName = file.name;
-        const kb = Math.round(file.size / 1024);
-        document.getElementById("pdfPreviewInfo").innerText = `📄 ${file.name} (${kb} KB)`;
-        document.getElementById("pdfPreviewWrap").classList.remove("hidden");
-      };
-      reader.onerror = () => {
-        alert("Could not read PDF file.");
-        clearAttachment("pdf");
-      };
-      reader.readAsDataURL(file);
+      draftAttachments.pdfBlob = file;
+      draftAttachments.pdfName = file.name;
+      draftAttachments.pdfSize = file.size;
+      document.getElementById("pdfPreviewInfo").innerText = `📄 ${file.name} (${formatBytes(file.size)})`;
+      document.getElementById("pdfPreviewWrap").classList.remove("hidden");
     }
 
     function clearAttachment(side) {
@@ -475,8 +530,9 @@
         document.getElementById("backPreviewInfo").innerText = "";
         document.getElementById("backPreviewWrap").classList.add("hidden");
       } else if (side === "pdf") {
-        draftAttachments.pdfDataUrl = "";
+        draftAttachments.pdfBlob = null;
         draftAttachments.pdfName = "";
+        draftAttachments.pdfSize = 0;
         document.getElementById("pdfInput").value = "";
         document.getElementById("pdfPreviewInfo").innerText = "";
         document.getElementById("pdfPreviewWrap").classList.add("hidden");
@@ -540,27 +596,53 @@
 
       if (!title || !primary) return;
 
-      vaultData.records.unshift({
-        id: crypto.randomUUID(),
-        kind,
-        member,
-        title,
-        primary,
-        secondary,
-        frontImage: draftAttachments.frontImage || "",
-        backImage: draftAttachments.backImage || "",
-        pdfDataUrl: draftAttachments.pdfDataUrl || "",
-        pdfName: draftAttachments.pdfName || "",
-        notes,
-        updatedAt: new Date().toISOString().slice(0, 10)
-      });
+      const btn = document.getElementById("saveRecordBtn");
+      const origText = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = "Encrypting & Saving...";
 
-      await saveVault();
-      document.getElementById("recordForm").reset();
-      document.getElementById("recordMember").value = member;
-      clearAllDraftAttachments();
-      toggleRecordFields();
-      renderAll();
+      try {
+        let pdfId = "";
+        let pdfName = "";
+        let pdfSize = 0;
+
+        if (draftAttachments.pdfBlob) {
+          const arrayBuf = await draftAttachments.pdfBlob.arrayBuffer();
+          const encryptedPdf = await encryptBytes(new Uint8Array(arrayBuf), currentMasterPassword);
+          pdfId = crypto.randomUUID();
+          pdfName = draftAttachments.pdfName;
+          pdfSize = draftAttachments.pdfSize;
+          await idbPutPdf(pdfId, encryptedPdf);
+        }
+
+        vaultData.records.unshift({
+          id: crypto.randomUUID(),
+          kind,
+          member,
+          title,
+          primary,
+          secondary,
+          frontImage: draftAttachments.frontImage || "",
+          backImage: draftAttachments.backImage || "",
+          pdfId,
+          pdfName,
+          pdfSize,
+          notes,
+          updatedAt: new Date().toISOString().slice(0, 10)
+        });
+
+        await saveVault();
+        document.getElementById("recordForm").reset();
+        document.getElementById("recordMember").value = member;
+        clearAllDraftAttachments();
+        toggleRecordFields();
+        renderAll();
+      } catch (err) {
+        alert("Failed to save entry: " + (err.message || err));
+      } finally {
+        btn.disabled = false;
+        btn.innerText = origText;
+      }
     }
 
     function toggleReveal(id) {
@@ -571,6 +653,10 @@
 
     async function deleteRecord(id) {
       if (!confirm("Delete this entry permanently?")) return;
+      const rec = vaultData.records.find(r => r.id === id);
+      if (rec && rec.pdfId) {
+        await idbDeletePdf(rec.pdfId);
+      }
       vaultData.records = vaultData.records.filter(r => r.id !== id);
       await saveVault();
       renderAll();
@@ -589,30 +675,8 @@
       return new Blob([bytes], { type: mime });
     }
 
-    async function downloadAttachment(recordId, type) {
-      const rec = vaultData.records.find(r => r.id === recordId);
-      if (!rec) return;
-
-      const safePrefix = `${rec.member}_${rec.title}`.replace(/[^a-zA-Z0-9_-]/g, "_");
-      let dataUrl = "";
-      let filename = "";
-
-      if (type === "front") {
-        dataUrl = rec.frontImage;
-        filename = `${safePrefix}_front.jpg`;
-      } else if (type === "back") {
-        dataUrl = rec.backImage;
-        filename = `${safePrefix}_back.jpg`;
-      } else if (type === "pdf") {
-        dataUrl = rec.pdfDataUrl;
-        filename = rec.pdfName || `${safePrefix}_document.pdf`;
-      }
-
-      if (!dataUrl) return alert("Attachment not found.");
-
-      const blob = dataUrlToBlob(dataUrl);
+    async function triggerBlobSaveOrShare(blob, filename) {
       const file = new File([blob], filename, { type: blob.type });
-
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
@@ -632,7 +696,36 @@
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    async function downloadAttachment(recordId, type) {
+      const rec = vaultData.records.find(r => r.id === recordId);
+      if (!rec) return;
+
+      const safePrefix = `${rec.member}_${rec.title}`.replace(/[^a-zA-Z0-9_-]/g, "_");
+
+      if (type === "front" || type === "back") {
+        const dataUrl = type === "front" ? rec.frontImage : rec.backImage;
+        if (!dataUrl) return alert("Image not found.");
+        const filename = `${safePrefix}_${type}.jpg`;
+        await triggerBlobSaveOrShare(dataUrlToBlob(dataUrl), filename);
+        return;
+      }
+
+      if (type === "pdf") {
+        if (!rec.pdfId) return alert("PDF not found.");
+        try {
+          const encPkg = await idbGetPdf(rec.pdfId);
+          if (!encPkg) return alert("Encrypted PDF not found in local storage.");
+          const plainBytes = await decryptBytes(encPkg, currentMasterPassword);
+          const blob = new Blob([plainBytes], { type: "application/pdf" });
+          const filename = rec.pdfName || `${safePrefix}_document.pdf`;
+          await triggerBlobSaveOrShare(blob, filename);
+        } catch {
+          alert("Could not decrypt PDF. Check your Master Password.");
+        }
+      }
     }
 
     function escapeHtml(str) {
@@ -679,10 +772,11 @@
         parts.push(`<div class="mt-2.5 flex flex-wrap gap-4">${imgs.join("")}</div>`);
       }
 
-      if (r.pdfDataUrl) {
+      if (r.pdfId) {
+        const sizeLabel = r.pdfSize ? ` (${formatBytes(r.pdfSize)})` : "";
         parts.push(`
-          <div class="mt-2.5 flex flex-wrap items-center gap-2 bg-amber-50/90 border border-amber-200 rounded-xl px-3 py-2">
-            <span class="font-semibold text-amber-900">📄 ${escapeHtml(r.pdfName || "Attached PDF")}</span>
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 bg-amber-50/90 border border-amber-200 rounded-xl px-3 py-2">
+            <span class="font-semibold text-amber-900">📄 ${escapeHtml(r.pdfName || "Attached PDF")}${escapeHtml(sizeLabel)}</span>
             <button type="button" onclick="downloadAttachment('${r.id}', 'pdf')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold">
               ⬇ Download PDF
             </button>
@@ -716,7 +810,7 @@
 
       if (selectedMember !== "ALL") {
         const filesCount = filtered.reduce((acc, r) => {
-          return acc + (r.frontImage ? 1 : 0) + (r.backImage ? 1 : 0) + (r.pdfDataUrl ? 1 : 0);
+          return acc + (r.frontImage ? 1 : 0) + (r.backImage ? 1 : 0) + (r.pdfId ? 1 : 0);
         }, 0);
 
         summaryCard.classList.remove("hidden");
