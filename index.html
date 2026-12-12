@@ -15,59 +15,94 @@
         <span class="text-xl">🔐</span>
         <div class="truncate">
           <h1 class="text-sm font-bold tracking-wide truncate">Family ID & Password Vault</h1>
-          <p id="syncStatusText" class="text-[11px] text-slate-400 truncate">Encrypted locally • Firebase sync ready</p>
+          <p id="syncStatusText" class="text-[11px] text-slate-400 truncate">Sign in with Admin-created User ID</p>
         </div>
       </div>
-      <button id="lockBtn" onclick="lockVault()" class="hidden shrink-0 bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700">
-        Lock 🔒
-      </button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="lockBtn" onclick="lockVault()" class="hidden bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-700">
+          Lock 🔒
+        </button>
+        <button id="signOutBtn" onclick="handleLogout()" class="hidden bg-rose-900/80 hover:bg-rose-800 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-rose-700">
+          Logout
+        </button>
+      </div>
     </div>
   </header>
 
   <main class="max-w-3xl mx-auto px-4 mt-6">
 
-    <!-- Unlock / Setup Screen -->
-    <section id="authCard" class="bg-white rounded-2xl shadow-md border border-slate-200 p-6 max-w-md mx-auto">
-      <h2 id="authTitle" class="text-lg font-extrabold text-slate-900">Unlock Vault</h2>
-      <p id="authSubtitle" class="text-xs text-slate-500 mt-1">
-        Enter your Vault Key and Master Password to decrypt your family records.
+    <!-- Step 1: Admin-Created User Login Screen (No Sign Up) -->
+    <section id="loginCard" class="bg-white rounded-2xl shadow-md border border-slate-200 p-6 max-w-md mx-auto">
+      <div class="mb-4">
+        <h2 class="text-lg font-extrabold text-slate-900">Vault Login</h2>
+        <p class="text-xs text-slate-500 mt-0.5">
+          Sign in using the User ID and password created in the Admin portal.
+        </p>
+      </div>
+
+      <form id="loginForm" onsubmit="handleUserLogin(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">User ID / Email</label>
+          <input id="loginEmailInput" type="email" required placeholder="Enter admin-assigned User ID"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Password</label>
+          <input id="loginPasswordInput" type="password" required minlength="6" placeholder="Enter account password"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+
+        <p id="loginError" class="text-xs text-rose-600 font-semibold hidden"></p>
+
+        <button type="submit" id="loginSubmitBtn"
+          class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
+          Login & Sync Vault
+        </button>
+      </form>
+    </section>
+
+    <!-- Step 2: Master Password Unlock / Setup Screen -->
+    <section id="masterVaultCard" class="hidden bg-white rounded-2xl shadow-md border border-slate-200 p-6 max-w-md mx-auto">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 truncate">
+          User: <span id="signedInUserLabel"></span>
+        </span>
+      </div>
+
+      <h2 id="masterTitle" class="text-lg font-extrabold text-slate-900 mt-3">Unlock Vault</h2>
+      <p id="masterSubtitle" class="text-xs text-slate-500 mt-1">
+        Enter your Master Password to decrypt your family records.
       </p>
 
       <div class="mt-4 space-y-3">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Vault Key (for Firebase Sync)</label>
-          <input id="vaultKeyInput" type="text" placeholder="e.g. my_family_vault_key"
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
-          <p class="text-[11px] text-slate-400 mt-1">Use the same Vault Key across devices to sync encrypted data.</p>
-        </div>
-
-        <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Master Password</label>
-          <input id="masterPasswordInput" type="password" placeholder="Enter strong master password"
+          <input id="masterPasswordInput" type="password" placeholder="Enter master vault password"
             class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
         </div>
 
-        <div id="confirmPasswordWrap" class="hidden">
+        <div id="confirmMasterWrap" class="hidden">
           <label class="block text-xs font-bold text-slate-600 mb-1">Confirm Master Password</label>
-          <input id="confirmPasswordInput" type="password" placeholder="Re-enter master password"
+          <input id="confirmMasterPasswordInput" type="password" placeholder="Re-enter master vault password"
             class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
         </div>
 
-        <p id="authError" class="text-xs text-rose-600 font-semibold hidden"></p>
+        <p id="masterError" class="text-xs text-rose-600 font-semibold hidden"></p>
 
-        <button onclick="handleUnlockOrSetup()" id="authSubmitBtn"
+        <button onclick="handleUnlockOrSetupMaster()" id="masterSubmitBtn" type="button"
           class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
           Unlock Vault
         </button>
 
-        <button onclick="pullFromFirebaseOnAuth()" id="pullAuthBtn" type="button"
+        <button onclick="pullCloudAndPromptUnlock()" type="button"
           class="w-full bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-bold py-2 rounded-xl text-xs transition">
-          ☁ Pull Encrypted Vault from Firebase
+          ☁ Fetch Latest Cloud Vault
         </button>
       </div>
     </section>
 
-    <!-- Main Vault App -->
+    <!-- Step 3: Main Vault App -->
     <section id="vaultApp" class="hidden space-y-5">
 
       <!-- Name Selector & Cloud/Backup Actions -->
@@ -232,7 +267,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getDatabase, ref, get, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     // TODO: Replace with your actual Firebase project config
     const firebaseConfig = {
@@ -245,25 +280,23 @@
       appId: "YOUR_APP_ID"
     };
 
-    const isFirebaseConfigured = Boolean(
-      firebaseConfig.databaseURL && !firebaseConfig.databaseURL.includes("YOUR_PROJECT")
-    );
-
+    const isFirebaseConfigured = Boolean(firebaseConfig.databaseURL && !firebaseConfig.databaseURL.includes("YOUR_PROJECT"));
     const db = isFirebaseConfigured ? getDatabase(initializeApp(firebaseConfig)) : null;
 
-    const STORAGE_KEY = "family_vault_encrypted_v1";
-    const VAULT_KEY_STORAGE = "family_vault_key_v1";
+    const SESSION_USER_KEY = "yumika_vault_session_user_v1";
+    const LOCAL_USERS_CACHE = "yumika_system_users_cache_v1";
     const IDB_NAME = "family_vault_files_db_v1";
     const IDB_STORE = "encrypted_pdfs";
     const MAX_PDF_BYTES = 25 * 1024 * 1024;
+
+    let currentSessionUser = null;
+    let currentMasterPassword = "";
+    let revealedIds = new Set();
 
     let vaultData = {
       members: ["Self"],
       records: []
     };
-    let revealedIds = new Set();
-    let currentMasterPassword = "";
-    let currentVaultKey = "";
 
     let draftAttachments = {
       frontImage: "",
@@ -276,12 +309,20 @@
     const enc = new TextEncoder();
     const dec = new TextDecoder();
 
-    function setSyncStatus(msg) {
-      document.getElementById("syncStatusText").innerText = msg;
+    function emailToKey(email) {
+      return String(email || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[@.#$[\]/]/g, "_");
     }
 
-    function sanitizeVaultKey(raw) {
-      return String(raw || "").trim().replace(/[.#$[\]/]/g, "_");
+    function getLocalVaultKey() {
+      const userKey = currentSessionUser ? emailToKey(currentSessionUser.email) : "local";
+      return `family_vault_encrypted_${userKey}_v1`;
+    }
+
+    function setSyncStatus(msg) {
+      document.getElementById("syncStatusText").innerText = msg;
     }
 
     function openPdfDb() {
@@ -329,21 +370,111 @@
       });
     }
 
-    function hasExistingVault() {
-      return Boolean(localStorage.getItem(STORAGE_KEY));
+    async function findAdminUserRecord(email) {
+      const key = emailToKey(email);
+      if (db) {
+        const snap = await get(ref(db, `yumika_system_users/${key}`));
+        if (snap.exists()) {
+          const rec = snap.val();
+          try {
+            const cache = JSON.parse(localStorage.getItem(LOCAL_USERS_CACHE) || "{}");
+            cache[key] = rec;
+            localStorage.setItem(LOCAL_USERS_CACHE, JSON.stringify(cache));
+          } catch {}
+          return rec;
+        }
+      }
+      try {
+        const cache = JSON.parse(localStorage.getItem(LOCAL_USERS_CACHE) || "{}");
+        if (cache[key]) return cache[key];
+      } catch {}
+      return null;
     }
 
-    function initAuthScreen() {
-      const savedKey = localStorage.getItem(VAULT_KEY_STORAGE) || "";
-      if (savedKey) document.getElementById("vaultKeyInput").value = savedKey;
+    window.handleUserLogin = async function(e) {
+      e.preventDefault();
+      const errEl = document.getElementById("loginError");
+      errEl.classList.add("hidden");
 
-      const exists = hasExistingVault();
-      document.getElementById("authTitle").innerText = exists ? "Unlock Vault" : "Create Master Password";
-      document.getElementById("authSubtitle").innerText = exists
+      const email = document.getElementById("loginEmailInput").value.trim().toLowerCase();
+      const pw = document.getElementById("loginPasswordInput").value;
+
+      const btn = document.getElementById("loginSubmitBtn");
+      const origText = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = "Checking User ID...";
+
+      try {
+        const userRec = await findAdminUserRecord(email);
+        if (!userRec) {
+          errEl.innerText = "User ID not found. Create it first in the Admin portal.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        if (userRec.active === false) {
+          errEl.innerText = "This account is locked/inactive. Contact Admin.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        if (userRec.vaultAccess === false) {
+          errEl.innerText = "Family Vault access is not enabled for this User ID.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        if (userRec.password !== pw) {
+          errEl.innerText = "Incorrect password for this User ID.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+
+        currentSessionUser = { email: userRec.email, name: userRec.name || userRec.email };
+        sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(currentSessionUser));
+        document.getElementById("signOutBtn").classList.remove("hidden");
+        document.getElementById("loginCard").classList.add("hidden");
+        document.getElementById("masterVaultCard").classList.remove("hidden");
+        setSyncStatus(`Logged in • ${currentSessionUser.email}`);
+
+        await pullVaultFromFirebase(false);
+        refreshMasterScreen();
+      } catch (err) {
+        errEl.innerText = "Login error: " + (err.message || err);
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = origText;
+      }
+    };
+
+    window.handleLogout = function() {
+      currentMasterPassword = "";
+      currentSessionUser = null;
+      sessionStorage.removeItem(SESSION_USER_KEY);
+      clearAllDraftAttachments();
+      revealedIds.clear();
+      document.getElementById("vaultApp").classList.add("hidden");
+      document.getElementById("masterVaultCard").classList.add("hidden");
+      document.getElementById("lockBtn").classList.add("hidden");
+      document.getElementById("signOutBtn").classList.add("hidden");
+      document.getElementById("loginCard").classList.remove("hidden");
+      setSyncStatus("Sign in with Admin-created User ID");
+    };
+
+    function hasLocalVault() {
+      return Boolean(localStorage.getItem(getLocalVaultKey()));
+    }
+
+    function refreshMasterScreen() {
+      const exists = hasLocalVault();
+      document.getElementById("signedInUserLabel").innerText = currentSessionUser
+        ? `${currentSessionUser.name} (${currentSessionUser.email})`
+        : "";
+      document.getElementById("masterTitle").innerText = exists ? "Unlock Vault" : "Set Master Password";
+      document.getElementById("masterSubtitle").innerText = exists
         ? "Enter your Master Password to decrypt your family records."
-        : "Set a strong Master Password. It encrypts your data locally and cannot be recovered if forgotten.";
-      document.getElementById("confirmPasswordWrap").classList.toggle("hidden", exists);
-      document.getElementById("authSubmitBtn").innerText = exists ? "Unlock Vault" : "Create & Open Vault";
+        : "Set a Master Password for your vault. It encrypts your data before cloud sync.";
+      document.getElementById("confirmMasterWrap").classList.toggle("hidden", exists);
+      document.getElementById("masterSubmitBtn").innerText = exists ? "Unlock Vault" : "Create & Open Vault";
+      document.getElementById("masterError").classList.add("hidden");
     }
 
     async function deriveKey(password, saltBytes) {
@@ -426,77 +557,64 @@
       return JSON.parse(dec.decode(plainBytes));
     }
 
-    async function pushVaultToFirebase(showAlert = false) {
-      if (!isFirebaseConfigured || !db) {
-        if (showAlert) alert("Add your Firebase Realtime Database config in firebaseConfig first.");
+    window.pushVaultToFirebase = async function(showAlert = false) {
+      if (!isFirebaseConfigured || !db || !currentSessionUser) {
+        if (showAlert) alert("Log in with Firebase configured to push to cloud.");
         return;
       }
-      const keyName = sanitizeVaultKey(currentVaultKey || document.getElementById("vaultKeyInput").value);
-      if (!keyName) {
-        if (showAlert) alert("Please set a Vault Key first.");
-        return;
-      }
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(getLocalVaultKey());
       if (!raw) return;
 
+      const userKey = emailToKey(currentSessionUser.email);
       try {
         setSyncStatus("Pushing encrypted vault to Firebase...");
-        await set(ref(db, `family_vaults/${keyName}`), JSON.parse(raw));
-        setSyncStatus(`Synced to Firebase (${keyName})`);
-        if (showAlert) alert("Encrypted vault pushed to Firebase.");
+        await set(ref(db, `family_vaults/${userKey}`), JSON.parse(raw));
+        setSyncStatus(`Synced • ${currentSessionUser.email}`);
+        if (showAlert) alert("Encrypted vault synced to Firebase.");
       } catch (err) {
-        setSyncStatus("Firebase push failed");
-        if (showAlert) alert("Firebase sync error: " + (err.message || err));
+        setSyncStatus("Cloud push error");
+        if (showAlert) alert("Cloud sync failed: " + (err.message || err));
       }
-    }
+    };
 
-    async function pullVaultFromFirebase(showAlert = false) {
-      if (!isFirebaseConfigured || !db) {
-        if (showAlert) alert("Add your Firebase Realtime Database config in firebaseConfig first.");
-        return null;
-      }
-      const keyName = sanitizeVaultKey(currentVaultKey || document.getElementById("vaultKeyInput").value);
-      if (!keyName) {
-        if (showAlert) alert("Enter your Vault Key first.");
+    window.pullVaultFromFirebase = async function(showAlert = false) {
+      if (!isFirebaseConfigured || !db || !currentSessionUser) {
+        if (showAlert) alert("Log in first to fetch cloud vault.");
         return null;
       }
 
+      const userKey = emailToKey(currentSessionUser.email);
       try {
-        setSyncStatus("Pulling encrypted vault from Firebase...");
-        const snap = await get(ref(db, `family_vaults/${keyName}`));
+        setSyncStatus("Fetching cloud vault...");
+        const snap = await get(ref(db, `family_vaults/${userKey}`));
         if (!snap.exists()) {
-          setSyncStatus("No cloud data for this Vault Key");
-          if (showAlert) alert("No encrypted vault found in Firebase for this Vault Key.");
+          setSyncStatus(`Ready • ${currentSessionUser.email}`);
+          if (showAlert) alert("No cloud vault found yet for this User ID.");
           return null;
         }
         const pkg = snap.val();
         if (!pkg || !pkg.data || !pkg.salt || !pkg.iv) {
-          if (showAlert) alert("Invalid encrypted data in Firebase.");
+          if (showAlert) alert("Invalid vault payload in Firebase.");
           return null;
         }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(pkg));
-        localStorage.setItem(VAULT_KEY_STORAGE, keyName);
-        currentVaultKey = keyName;
-        setSyncStatus(`Pulled from Firebase (${keyName})`);
+        localStorage.setItem(getLocalVaultKey(), JSON.stringify(pkg));
+        setSyncStatus(`Fetched from cloud • ${currentSessionUser.email}`);
         return pkg;
       } catch (err) {
-        setSyncStatus("Firebase pull failed");
-        if (showAlert) alert("Could not pull from Firebase: " + (err.message || err));
+        setSyncStatus("Cloud fetch error");
+        if (showAlert) alert("Could not fetch cloud vault: " + (err.message || err));
         return null;
       }
-    }
+    };
 
-    window.pullFromFirebaseOnAuth = async function() {
-      const pw = document.getElementById("masterPasswordInput").value;
-      const errEl = document.getElementById("authError");
-      errEl.classList.add("hidden");
-
-      const pkg = await pullVaultFromFirebase(true);
+    window.pullCloudAndPromptUnlock = async function() {
+      const pkg = await window.pullVaultFromFirebase(true);
       if (!pkg) return;
 
+      refreshMasterScreen();
+      const pw = document.getElementById("masterPasswordInput").value;
       if (!pw) {
-        initAuthScreen();
-        alert("Downloaded encrypted vault from Firebase. Enter your Master Password and click Unlock Vault.");
+        alert("Cloud vault downloaded. Enter your Master Password and tap Unlock Vault.");
         return;
       }
 
@@ -509,7 +627,8 @@
         currentMasterPassword = pw;
         openVaultUI();
       } catch {
-        errEl.innerText = "Downloaded from Firebase, but Master Password did not match.";
+        const errEl = document.getElementById("masterError");
+        errEl.innerText = "Downloaded from cloud, but Master Password did not match.";
         errEl.classList.remove("hidden");
       }
     };
@@ -518,17 +637,16 @@
       if (!currentMasterPassword) return;
       const encrypted = await encryptPayload(vaultData, currentMasterPassword);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(encrypted));
+        localStorage.setItem(getLocalVaultKey(), JSON.stringify(encrypted));
       } catch {
-        alert("Metadata storage limit reached! Try exporting a backup.");
+        alert("Local storage limit reached! Try exporting a backup.");
       }
-      await pushVaultToFirebase(false);
+      await window.pushVaultToFirebase(false);
     }
 
-    window.handleUnlockOrSetup = async function() {
-      const keyInput = sanitizeVaultKey(document.getElementById("vaultKeyInput").value);
+    window.handleUnlockOrSetupMaster = async function() {
       const pw = document.getElementById("masterPasswordInput").value;
-      const errEl = document.getElementById("authError");
+      const errEl = document.getElementById("masterError");
       errEl.classList.add("hidden");
 
       if (!pw || pw.length < 6) {
@@ -537,15 +655,10 @@
         return;
       }
 
-      if (keyInput) {
-        currentVaultKey = keyInput;
-        localStorage.setItem(VAULT_KEY_STORAGE, keyInput);
-      }
-
-      if (!hasExistingVault()) {
-        const confirmPw = document.getElementById("confirmPasswordInput").value;
+      if (!hasLocalVault()) {
+        const confirmPw = document.getElementById("confirmMasterPasswordInput").value;
         if (pw !== confirmPw) {
-          errEl.innerText = "Passwords do not match.";
+          errEl.innerText = "Master passwords do not match.";
           errEl.classList.remove("hidden");
           return;
         }
@@ -555,7 +668,7 @@
         openVaultUI();
       } else {
         try {
-          const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          const raw = JSON.parse(localStorage.getItem(getLocalVaultKey()));
           const parsed = await decryptPayload(raw, pw);
           vaultData = {
             members: Array.isArray(parsed.members) && parsed.members.length ? parsed.members : ["Self"],
@@ -564,18 +677,19 @@
           currentMasterPassword = pw;
           openVaultUI();
         } catch {
-          errEl.innerText = "Incorrect master password or corrupted vault data.";
+          errEl.innerText = "Incorrect master password or corrupted data.";
           errEl.classList.remove("hidden");
         }
       }
     };
 
     function openVaultUI() {
-      document.getElementById("authCard").classList.add("hidden");
+      document.getElementById("loginCard").classList.add("hidden");
+      document.getElementById("masterVaultCard").classList.add("hidden");
       document.getElementById("vaultApp").classList.remove("hidden");
       document.getElementById("lockBtn").classList.remove("hidden");
       document.getElementById("masterPasswordInput").value = "";
-      document.getElementById("confirmPasswordInput").value = "";
+      document.getElementById("confirmMasterPasswordInput").value = "";
       toggleRecordFields();
       renderAll();
     }
@@ -586,8 +700,12 @@
       revealedIds.clear();
       document.getElementById("vaultApp").classList.add("hidden");
       document.getElementById("lockBtn").classList.add("hidden");
-      document.getElementById("authCard").classList.remove("hidden");
-      initAuthScreen();
+      if (currentSessionUser) {
+        document.getElementById("masterVaultCard").classList.remove("hidden");
+        refreshMasterScreen();
+      } else {
+        document.getElementById("loginCard").classList.remove("hidden");
+      }
     };
 
     function compressImageFile(file, maxWidth = 1200, quality = 0.75) {
@@ -877,7 +995,7 @@
         if (!rec.pdfId) return alert("PDF not found.");
         try {
           const encPkg = await idbGetPdf(rec.pdfId);
-          if (!encPkg) return alert("Encrypted PDF not found in local IndexedDB.");
+          if (!encPkg) return alert("Encrypted PDF not found on this device.");
           const plainBytes = await decryptBytes(encPkg, currentMasterPassword);
           const blob = new Blob([plainBytes], { type: "application/pdf" });
           const filename = rec.pdfName || `${safePrefix}_document.pdf`;
@@ -1044,7 +1162,7 @@
     }
 
     window.exportEncryptedBackup = function() {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(getLocalVaultKey());
       if (!raw) return alert("No vault data found.");
       const blob = new Blob([raw], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -1065,8 +1183,8 @@
           if (!parsed.data || !parsed.salt || !parsed.iv) {
             return alert("Invalid encrypted backup file.");
           }
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-          alert("Encrypted backup imported. Please unlock with the backup's Master Password.");
+          localStorage.setItem(getLocalVaultKey(), JSON.stringify(parsed));
+          alert("Encrypted backup imported. Please unlock with your Master Password.");
           window.lockVault();
         } catch {
           alert("Could not read backup file.");
@@ -1075,10 +1193,20 @@
       reader.readAsText(file);
     };
 
-    if (!isFirebaseConfigured) {
-      setSyncStatus("Local encrypted mode (add firebaseConfig to enable cloud sync)");
-    }
-    initAuthScreen();
+    (async function initSession() {
+      try {
+        const savedSession = JSON.parse(sessionStorage.getItem(SESSION_USER_KEY) || "null");
+        if (savedSession && savedSession.email) {
+          currentSessionUser = savedSession;
+          document.getElementById("signOutBtn").classList.remove("hidden");
+          document.getElementById("loginCard").classList.add("hidden");
+          document.getElementById("masterVaultCard").classList.remove("hidden");
+          setSyncStatus(`Logged in • ${currentSessionUser.email}`);
+          await window.pullVaultFromFirebase(false);
+          refreshMasterScreen();
+        }
+      } catch {}
+    })();
   </script>
 </body>
 </html>
