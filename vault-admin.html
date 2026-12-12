@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yumika Designs — Vault Admin Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-14">
+
+  <header class="bg-slate-900 text-white px-4 py-3.5 shadow sticky top-0 z-20">
+    <div class="max-w-4xl mx-auto flex items-center justify-between">
+      <div>
+        <h1 class="text-sm font-extrabold tracking-wide">Yumika Designs — Admin User Portal</h1>
+        <p id="adminStatus" class="text-[11px] text-slate-400">Manage user IDs & Family Vault access (yumika_system_users)</p>
+      </div>
+      <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-900 text-emerald-200 border border-emerald-700">
+        Admin Console
+      </span>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 mt-6 space-y-6">
+
+    <!-- Create / Update User Form -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <h2 id="formHeading" class="text-sm font-extrabold text-slate-900 mb-3">Create Vault User ID</h2>
+      <form id="userForm" onsubmit="saveSystemUser(event)" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Full Name</label>
+            <input id="userName" type="text" required placeholder="e.g. Ashok Kumar"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">User ID / Email</label>
+            <input id="userEmail" type="email" required placeholder="ashok@example.com"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Login Password</label>
+            <input id="userPassword" type="text" required minlength="6" placeholder="Min 6 characters"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Role</label>
+            <select id="userRole" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-slate-50">
+              <option value="family_member">Family Member</option>
+              <option value="admin">Admin</option>
+              <option value="operator">Operator / Dispatcher</option>
+            </select>
+          </div>
+
+          <label class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 cursor-pointer">
+            <input id="userActive" type="checkbox" checked class="rounded text-emerald-700" />
+            <span>Account Active (Unlocked)</span>
+          </label>
+
+          <label class="flex items-center gap-2 bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 text-xs font-bold text-emerald-900 cursor-pointer">
+            <input id="userVaultAccess" type="checkbox" checked class="rounded text-emerald-700" />
+            <span>Allow Family Vault Access</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button type="submit" id="saveUserBtn"
+            class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-5 py-2.5 rounded-xl text-xs shadow transition">
+            Save User ID
+          </button>
+          <button type="button" onclick="resetUserForm()"
+            class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-4 py-2.5 rounded-xl text-xs border border-slate-300 transition">
+            Clear Form
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Existing Users List -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-extrabold text-slate-900">Created System Users (<span id="userCount">0</span>)</h2>
+        <button type="button" onclick="loadSystemUsers()"
+          class="text-xs font-bold text-emerald-700 hover:underline">
+          Refresh List
+        </button>
+      </div>
+      <div id="usersList" class="space-y-2.5 text-xs"></div>
+    </section>
+
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, get, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // TODO: Replace with your actual Firebase project config
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+      projectId: "YOUR_PROJECT",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const isConfigured = Boolean(firebaseConfig.databaseURL && !firebaseConfig.databaseURL.includes("YOUR_PROJECT"));
+    const db = isConfigured ? getDatabase(initializeApp(firebaseConfig)) : null;
+    const LOCAL_USERS_KEY = "yumika_system_users_cache_v1";
+
+    let usersMap = {};
+
+    function emailToKey(email) {
+      return String(email || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[@.#$[\]/]/g, "_");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    window.resetUserForm = function() {
+      document.getElementById("userForm").reset();
+      document.getElementById("userEmail").disabled = false;
+      document.getElementById("userActive").checked = true;
+      document.getElementById("userVaultAccess").checked = true;
+      document.getElementById("formHeading").innerText = "Create Vault User ID";
+      document.getElementById("saveUserBtn").innerText = "Save User ID";
+    };
+
+    window.editSystemUser = function(key) {
+      const u = usersMap[key];
+      if (!u) return;
+      document.getElementById("userName").value = u.name || "";
+      document.getElementById("userEmail").value = u.email || "";
+      document.getElementById("userEmail").disabled = true;
+      document.getElementById("userPassword").value = u.password || "";
+      document.getElementById("userRole").value = u.role || "family_member";
+      document.getElementById("userActive").checked = u.active !== false;
+      document.getElementById("userVaultAccess").checked = u.vaultAccess !== false;
+      document.getElementById("formHeading").innerText = `Edit User: ${u.email}`;
+      document.getElementById("saveUserBtn").innerText = "Update User ID";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    window.toggleUserFlag = async function(key, field) {
+      const u = usersMap[key];
+      if (!u) return;
+      const updated = {
+        ...u,
+        [field]: !(u[field] !== false),
+        updatedAt: new Date().toISOString()
+      };
+      usersMap[key] = updated;
+      localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(usersMap));
+      if (db) {
+        await set(ref(db, `yumika_system_users/${key}`), updated);
+      }
+      renderUsers();
+    };
+
+    window.deleteSystemUser = async function(key) {
+      const u = usersMap[key];
+      if (!u) return;
+      if (!confirm(`Delete user ID "${u.email}"?`)) return;
+      delete usersMap[key];
+      localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(usersMap));
+      if (db) {
+        await remove(ref(db, `yumika_system_users/${key}`));
+      }
+      renderUsers();
+    };
+
+    window.saveSystemUser = async function(e) {
+      e.preventDefault();
+      const name = document.getElementById("userName").value.trim();
+      const email = document.getElementById("userEmail").value.trim().toLowerCase();
+      const password = document.getElementById("userPassword").value;
+      const role = document.getElementById("userRole").value;
+      const active = document.getElementById("userActive").checked;
+      const vaultAccess = document.getElementById("userVaultAccess").checked;
+
+      if (!name || !email || password.length < 6) return;
+
+      const key = emailToKey(email);
+      const existing = usersMap[key] || {};
+      const record = {
+        ...existing,
+        name,
+        email,
+        password,
+        role,
+        active,
+        vaultAccess,
+        updatedAt: new Date().toISOString()
+      };
+
+      usersMap[key] = record;
+      localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(usersMap));
+
+      if (db) {
+        try {
+          await set(ref(db, `yumika_system_users/${key}`), record);
+          document.getElementById("adminStatus").innerText = `Saved ${email} to Firebase (yumika_system_users)`;
+        } catch (err) {
+          alert("Saved locally, but Firebase write failed: " + (err.message || err));
+        }
+      } else {
+        document.getElementById("adminStatus").innerText = `Saved ${email} locally (add firebaseConfig for cloud sync)`;
+      }
+
+      window.resetUserForm();
+      renderUsers();
+    };
+
+    function renderUsers() {
+      const entries = Object.entries(usersMap);
+      document.getElementById("userCount").innerText = entries.length;
+      const container = document.getElementById("usersList");
+
+      if (!entries.length) {
+        container.innerHTML = `<p class="text-slate-400 italic">No user IDs created yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = entries.map(([key, u]) => {
+        const isActive = u.active !== false;
+        const hasVault = u.vaultAccess !== false;
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="font-extrabold text-slate-900 flex flex-wrap items-center gap-1.5">
+                <span>${escapeHtml(u.name || "User")}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">${escapeHtml(u.role || "family_member")}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full ${isActive ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}">
+                  ${isActive ? "Active" : "Locked"}
+                </span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full ${hasVault ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"}">
+                  ${hasVault ? "Vault Allowed" : "Vault Blocked"}
+                </span>
+              </div>
+              <div class="font-mono text-xs text-slate-700 mt-1">ID: ${escapeHtml(u.email)}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Password: <span class="font-mono">${escapeHtml(u.password || "")}</span></div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="toggleUserFlag('${key}', 'active')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
+                ${isActive ? "Lock" : "Unlock"}
+              </button>
+              <button onclick="toggleUserFlag('${key}', 'vaultAccess')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
+                ${hasVault ? "Revoke Vault" : "Allow Vault"}
+              </button>
+              <button onclick="editSystemUser('${key}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 font-bold text-emerald-800 hover:bg-emerald-100">
+                Edit
+              </button>
+              <button onclick="deleteSystemUser('${key}')" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 font-bold text-rose-700 hover:bg-rose-100">
+                Delete
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.loadSystemUsers = async function() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(LOCAL_USERS_KEY) || "{}");
+        if (cached && typeof cached === "object") usersMap = cached;
+      } catch {}
+
+      if (db) {
+        try {
+          const snap = await get(ref(db, "yumika_system_users"));
+          if (snap.exists()) {
+            usersMap = snap.val() || {};
+            localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(usersMap));
+          }
+        } catch (err) {
+          console.warn("Could not read yumika_system_users from Firebase:", err);
+        }
+      }
+      renderUsers();
+    };
+
+    window.loadSystemUsers();
+  </script>
+</body>
+</html>
