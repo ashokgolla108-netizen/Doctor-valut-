@@ -15,7 +15,7 @@
         <span class="text-xl">🔐</span>
         <div>
           <h1 class="text-sm font-bold tracking-wide">Family ID & Password Vault</h1>
-          <p class="text-[11px] text-slate-400">Encrypted locally with your Master Password</p>
+          <p class="text-[11px] text-slate-400">Name-wise records • Encrypted locally with Master Password</p>
         </div>
       </div>
       <button id="lockBtn" onclick="lockVault()" class="hidden bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700">
@@ -55,26 +55,52 @@
     <!-- Main Vault App -->
     <section id="vaultApp" class="hidden space-y-5">
 
-      <!-- Member Filter & Backup Actions -->
+      <!-- Name Selector & Actions -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
-          <label class="text-xs font-bold text-slate-600">Family Member:</label>
-          <select id="memberFilter" onchange="renderAll()" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold bg-slate-50">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs font-bold text-slate-700">Select Person:</label>
+          <select id="memberFilter" onchange="onMemberFilterChange()"
+            class="rounded-xl border border-emerald-400 bg-emerald-50/50 px-3 py-2 text-xs font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600">
             <option value="ALL">All Family Members</option>
           </select>
+          <span id="selectedMemberBadge" class="hidden text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800"></span>
         </div>
 
         <div class="flex flex-wrap gap-2">
-          <button onclick="addFamilyMemberPrompt()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-300">
-            + Add Member
+          <button onclick="addFamilyMemberPrompt()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm">
+            + Add Family Member
           </button>
-          <button onclick="exportEncryptedBackup()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-emerald-200">
+          <button onclick="exportEncryptedBackup()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-300">
             Export Backup
           </button>
           <label class="bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-blue-200 cursor-pointer">
             Import Backup
             <input type="file" accept=".json" onchange="importEncryptedBackup(event)" class="hidden" />
           </label>
+        </div>
+      </div>
+
+      <!-- Selected Member Complete Summary Banner -->
+      <div id="memberSummaryCard" class="hidden bg-gradient-to-r from-emerald-800 to-teal-700 text-white rounded-2xl p-4 shadow-md">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider font-bold text-emerald-200">Complete Profile & Records</div>
+            <h2 id="summaryMemberName" class="text-lg font-extrabold"></h2>
+          </div>
+          <div class="flex gap-2 text-center text-xs">
+            <div class="bg-black/20 px-3 py-1.5 rounded-xl">
+              <div class="text-[10px] text-emerald-200">ID Cards</div>
+              <div id="summaryIdCount" class="font-extrabold text-sm">0</div>
+            </div>
+            <div class="bg-black/20 px-3 py-1.5 rounded-xl">
+              <div class="text-[10px] text-emerald-200">Passwords</div>
+              <div id="summaryPassCount" class="font-extrabold text-sm">0</div>
+            </div>
+            <div class="bg-black/20 px-3 py-1.5 rounded-xl">
+              <div class="text-[10px] text-emerald-200">Files/PDFs</div>
+              <div id="summaryFilesCount" class="font-extrabold text-sm">0</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -92,8 +118,8 @@
             </div>
 
             <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">Family Member</label>
-              <select id="recordMember" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" required></select>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Belongs To (Name)</label>
+              <select id="recordMember" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold" required></select>
             </div>
 
             <div>
@@ -116,19 +142,43 @@
             </div>
           </div>
 
-          <!-- Image Upload Field -->
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Attach Card Photo / Scan (Optional)</label>
-            <input id="recordImageInput" type="file" accept="image/*" onchange="handleImageSelection(event)"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-slate-50 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200" />
-            <div id="imagePreviewWrap" class="hidden mt-2 flex items-center gap-3">
-              <img id="imagePreviewThumb" src="" alt="Preview" class="h-16 w-24 object-cover rounded-lg border border-slate-300" />
-              <div class="text-[11px] text-slate-600">
-                <div id="imagePreviewInfo" class="font-semibold"></div>
-                <button type="button" onclick="clearSelectedImage()" class="text-rose-600 font-bold hover:underline mt-0.5">
-                  Remove image
-                </button>
+          <!-- Front & Back Image Upload -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Front Image (Optional)</label>
+              <input id="frontImageInput" type="file" accept="image/*" onchange="handleImageSelection(event, 'front')"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-slate-50 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200" />
+              <div id="frontPreviewWrap" class="hidden mt-2 flex items-center gap-2.5">
+                <img id="frontPreviewThumb" src="" alt="Front Preview" class="h-14 w-20 object-cover rounded-lg border border-slate-300" />
+                <div class="text-[11px] text-slate-600">
+                  <div id="frontPreviewInfo" class="font-semibold"></div>
+                  <button type="button" onclick="clearAttachment('front')" class="text-rose-600 font-bold hover:underline">Remove</button>
+                </div>
               </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Back Image (Optional)</label>
+              <input id="backImageInput" type="file" accept="image/*" onchange="handleImageSelection(event, 'back')"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-slate-50 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200" />
+              <div id="backPreviewWrap" class="hidden mt-2 flex items-center gap-2.5">
+                <img id="backPreviewThumb" src="" alt="Back Preview" class="h-14 w-20 object-cover rounded-lg border border-slate-300" />
+                <div class="text-[11px] text-slate-600">
+                  <div id="backPreviewInfo" class="font-semibold"></div>
+                  <button type="button" onclick="clearAttachment('back')" class="text-rose-600 font-bold hover:underline">Remove</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PDF Attachment Upload -->
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Attach PDF Document (Optional, max ~1.5 MB recommended)</label>
+            <input id="pdfInput" type="file" accept="application/pdf,.pdf" onchange="handlePdfSelection(event)"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-slate-50 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-amber-100 file:text-amber-800 hover:file:bg-amber-200" />
+            <div id="pdfPreviewWrap" class="hidden mt-2 flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-xs">
+              <span id="pdfPreviewInfo" class="font-semibold text-amber-900 truncate"></span>
+              <button type="button" onclick="clearAttachment('pdf')" class="text-rose-600 font-bold hover:underline ml-2 shrink-0">Remove PDF</button>
             </div>
           </div>
 
@@ -138,7 +188,7 @@
               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
 
-          <button type="submit" id="saveRecordBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
+          <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
             Save Encrypted Entry
           </button>
         </form>
@@ -146,14 +196,14 @@
 
       <!-- ID Cards List -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-        <h2 class="text-sm font-extrabold text-slate-900 mb-3">🪪 Saved ID Cards</h2>
-        <div id="idCardsList" class="space-y-2.5 text-xs"></div>
+        <h2 id="idSectionTitle" class="text-sm font-extrabold text-slate-900 mb-3">🪪 Saved ID Cards</h2>
+        <div id="idCardsList" class="space-y-3 text-xs"></div>
       </div>
 
       <!-- Passwords List -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-        <h2 class="text-sm font-extrabold text-slate-900 mb-3">🔑 Saved Passwords & Logins</h2>
-        <div id="passwordsList" class="space-y-2.5 text-xs"></div>
+        <h2 id="passSectionTitle" class="text-sm font-extrabold text-slate-900 mb-3">🔑 Saved Passwords & Logins</h2>
+        <div id="passwordsList" class="space-y-3 text-xs"></div>
       </div>
 
     </section>
@@ -161,13 +211,21 @@
 
   <script>
     const STORAGE_KEY = "family_vault_encrypted_v1";
+    const MAX_PDF_BYTES = 1.5 * 1024 * 1024;
+
     let vaultData = {
       members: ["Self"],
       records: []
     };
     let revealedIds = new Set();
     let currentMasterPassword = "";
-    let selectedImageDataUrl = "";
+
+    let draftAttachments = {
+      frontImage: "",
+      backImage: "",
+      pdfDataUrl: "",
+      pdfName: ""
+    };
 
     const enc = new TextEncoder();
     const dec = new TextDecoder();
@@ -262,7 +320,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(encrypted));
       } catch {
-        alert("Storage limit reached! Try removing an image or exporting a backup and clearing old entries.");
+        alert("Storage limit reached! Remove a large PDF/image or export a backup first.");
       }
     }
 
@@ -317,7 +375,7 @@
 
     function lockVault() {
       currentMasterPassword = "";
-      selectedImageDataUrl = "";
+      clearAllDraftAttachments();
       revealedIds.clear();
       document.getElementById("vaultApp").classList.add("hidden");
       document.getElementById("lockBtn").classList.add("hidden");
@@ -351,42 +409,105 @@
       });
     }
 
-    async function handleImageSelection(event) {
+    async function handleImageSelection(event, side) {
       const file = event.target.files[0];
       if (!file) {
-        clearSelectedImage();
+        clearAttachment(side);
         return;
       }
       try {
         const compressed = await compressImageFile(file);
-        selectedImageDataUrl = compressed;
         const approxKb = Math.round((compressed.length * 3) / 4 / 1024);
-        document.getElementById("imagePreviewThumb").src = compressed;
-        document.getElementById("imagePreviewInfo").innerText = `${file.name} (~${approxKb} KB compressed)`;
-        document.getElementById("imagePreviewWrap").classList.remove("hidden");
+        if (side === "front") {
+          draftAttachments.frontImage = compressed;
+          document.getElementById("frontPreviewThumb").src = compressed;
+          document.getElementById("frontPreviewInfo").innerText = `${file.name} (~${approxKb} KB)`;
+          document.getElementById("frontPreviewWrap").classList.remove("hidden");
+        } else {
+          draftAttachments.backImage = compressed;
+          document.getElementById("backPreviewThumb").src = compressed;
+          document.getElementById("backPreviewInfo").innerText = `${file.name} (~${approxKb} KB)`;
+          document.getElementById("backPreviewWrap").classList.remove("hidden");
+        }
       } catch {
-        alert("Could not process this image.");
-        clearSelectedImage();
+        alert("Could not process image.");
+        clearAttachment(side);
       }
     }
 
-    function clearSelectedImage() {
-      selectedImageDataUrl = "";
-      document.getElementById("recordImageInput").value = "";
-      document.getElementById("imagePreviewThumb").src = "";
-      document.getElementById("imagePreviewInfo").innerText = "";
-      document.getElementById("imagePreviewWrap").classList.add("hidden");
+    function handlePdfSelection(event) {
+      const file = event.target.files[0];
+      if (!file) {
+        clearAttachment("pdf");
+        return;
+      }
+      if (file.size > MAX_PDF_BYTES) {
+        alert("PDF is larger than 1.5 MB. Please choose a smaller PDF so vault storage stays reliable.");
+        clearAttachment("pdf");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        draftAttachments.pdfDataUrl = reader.result;
+        draftAttachments.pdfName = file.name;
+        const kb = Math.round(file.size / 1024);
+        document.getElementById("pdfPreviewInfo").innerText = `📄 ${file.name} (${kb} KB)`;
+        document.getElementById("pdfPreviewWrap").classList.remove("hidden");
+      };
+      reader.onerror = () => {
+        alert("Could not read PDF file.");
+        clearAttachment("pdf");
+      };
+      reader.readAsDataURL(file);
     }
 
-    function addFamilyMemberPrompt() {
-      const name = prompt("Enter family member name (e.g. Spouse Name, Father, Daughter):");
+    function clearAttachment(side) {
+      if (side === "front") {
+        draftAttachments.frontImage = "";
+        document.getElementById("frontImageInput").value = "";
+        document.getElementById("frontPreviewThumb").src = "";
+        document.getElementById("frontPreviewInfo").innerText = "";
+        document.getElementById("frontPreviewWrap").classList.add("hidden");
+      } else if (side === "back") {
+        draftAttachments.backImage = "";
+        document.getElementById("backImageInput").value = "";
+        document.getElementById("backPreviewThumb").src = "";
+        document.getElementById("backPreviewInfo").innerText = "";
+        document.getElementById("backPreviewWrap").classList.add("hidden");
+      } else if (side === "pdf") {
+        draftAttachments.pdfDataUrl = "";
+        draftAttachments.pdfName = "";
+        document.getElementById("pdfInput").value = "";
+        document.getElementById("pdfPreviewInfo").innerText = "";
+        document.getElementById("pdfPreviewWrap").classList.add("hidden");
+      }
+    }
+
+    function clearAllDraftAttachments() {
+      clearAttachment("front");
+      clearAttachment("back");
+      clearAttachment("pdf");
+    }
+
+    async function addFamilyMemberPrompt() {
+      const name = prompt("Enter family member name:");
       if (!name || !name.trim()) return;
       const clean = name.trim();
       if (!vaultData.members.includes(clean)) {
         vaultData.members.push(clean);
-        saveVault();
+        await saveVault();
+        document.getElementById("memberFilter").value = clean;
+        document.getElementById("recordMember").value = clean;
         renderAll();
       }
+    }
+
+    function onMemberFilterChange() {
+      const selected = document.getElementById("memberFilter").value;
+      if (selected !== "ALL") {
+        document.getElementById("recordMember").value = selected;
+      }
+      renderAll();
     }
 
     function toggleRecordFields() {
@@ -426,7 +547,10 @@
         title,
         primary,
         secondary,
-        imageDataUrl: selectedImageDataUrl || "",
+        frontImage: draftAttachments.frontImage || "",
+        backImage: draftAttachments.backImage || "",
+        pdfDataUrl: draftAttachments.pdfDataUrl || "",
+        pdfName: draftAttachments.pdfName || "",
         notes,
         updatedAt: new Date().toISOString().slice(0, 10)
       });
@@ -434,7 +558,7 @@
       await saveVault();
       document.getElementById("recordForm").reset();
       document.getElementById("recordMember").value = member;
-      clearSelectedImage();
+      clearAllDraftAttachments();
       toggleRecordFields();
       renderAll();
     }
@@ -452,12 +576,121 @@
       renderAll();
     }
 
+    function dataUrlToBlob(dataUrl) {
+      const parts = dataUrl.split(",");
+      const mimeMatch = parts[0].match(/:(.*?);/);
+      const mime = mimeMatch ? mimeMatch[1] : "application/octet-stream";
+      const binary = atob(parts[1]);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new Blob([bytes], { type: mime });
+    }
+
+    async function downloadAttachment(recordId, type) {
+      const rec = vaultData.records.find(r => r.id === recordId);
+      if (!rec) return;
+
+      const safePrefix = `${rec.member}_${rec.title}`.replace(/[^a-zA-Z0-9_-]/g, "_");
+      let dataUrl = "";
+      let filename = "";
+
+      if (type === "front") {
+        dataUrl = rec.frontImage;
+        filename = `${safePrefix}_front.jpg`;
+      } else if (type === "back") {
+        dataUrl = rec.backImage;
+        filename = `${safePrefix}_back.jpg`;
+      } else if (type === "pdf") {
+        dataUrl = rec.pdfDataUrl;
+        filename = rec.pdfName || `${safePrefix}_document.pdf`;
+      }
+
+      if (!dataUrl) return alert("Attachment not found.");
+
+      const blob = dataUrlToBlob(dataUrl);
+      const file = new File([blob], filename, { type: blob.type });
+
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            title: filename,
+            files: [file]
+          });
+          return;
+        } catch {
+          // Fall back to standard download
+        }
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     function escapeHtml(str) {
       return String(str || "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    function buildAttachmentsHtml(r, shown) {
+      const parts = [];
+
+      if (r.frontImage || r.backImage) {
+        const imgs = [];
+        if (r.frontImage) {
+          imgs.push(`
+            <div>
+              <div class="text-[10px] font-bold text-slate-500 mb-1">Front Image</div>
+              ${shown
+                ? `<img src="${r.frontImage}" alt="Front" class="h-36 rounded-lg border border-slate-300 object-contain bg-white" />`
+                : `<div class="h-20 w-32 rounded-lg bg-slate-200 flex items-center justify-center text-[11px] text-slate-600 font-semibold">Hidden</div>`
+              }
+              <button type="button" onclick="downloadAttachment('${r.id}', 'front')" class="mt-1.5 inline-block px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">
+                ⬇ Download Front
+              </button>
+            </div>
+          `);
+        }
+        if (r.backImage) {
+          imgs.push(`
+            <div>
+              <div class="text-[10px] font-bold text-slate-500 mb-1">Back Image</div>
+              ${shown
+                ? `<img src="${r.backImage}" alt="Back" class="h-36 rounded-lg border border-slate-300 object-contain bg-white" />`
+                : `<div class="h-20 w-32 rounded-lg bg-slate-200 flex items-center justify-center text-[11px] text-slate-600 font-semibold">Hidden</div>`
+              }
+              <button type="button" onclick="downloadAttachment('${r.id}', 'back')" class="mt-1.5 inline-block px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">
+                ⬇ Download Back
+              </button>
+            </div>
+          `);
+        }
+        parts.push(`<div class="mt-2.5 flex flex-wrap gap-4">${imgs.join("")}</div>`);
+      }
+
+      if (r.pdfDataUrl) {
+        parts.push(`
+          <div class="mt-2.5 flex flex-wrap items-center gap-2 bg-amber-50/90 border border-amber-200 rounded-xl px-3 py-2">
+            <span class="font-semibold text-amber-900">📄 ${escapeHtml(r.pdfName || "Attached PDF")}</span>
+            <button type="button" onclick="downloadAttachment('${r.id}', 'pdf')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold">
+              ⬇ Download PDF
+            </button>
+          </div>
+        `);
+      }
+
+      return parts.join("");
     }
 
     function renderAll() {
@@ -478,24 +711,44 @@
       const idCards = filtered.filter(r => r.kind === "ID");
       const passwords = filtered.filter(r => r.kind === "PASSWORD");
 
+      const summaryCard = document.getElementById("memberSummaryCard");
+      const badge = document.getElementById("selectedMemberBadge");
+
+      if (selectedMember !== "ALL") {
+        const filesCount = filtered.reduce((acc, r) => {
+          return acc + (r.frontImage ? 1 : 0) + (r.backImage ? 1 : 0) + (r.pdfDataUrl ? 1 : 0);
+        }, 0);
+
+        summaryCard.classList.remove("hidden");
+        document.getElementById("summaryMemberName").innerText = selectedMember;
+        document.getElementById("summaryIdCount").innerText = idCards.length;
+        document.getElementById("summaryPassCount").innerText = passwords.length;
+        document.getElementById("summaryFilesCount").innerText = filesCount;
+
+        badge.classList.remove("hidden");
+        badge.innerText = `Viewing: ${selectedMember}`;
+
+        document.getElementById("idSectionTitle").innerText = `🪪 ${selectedMember} — ID Cards (${idCards.length})`;
+        document.getElementById("passSectionTitle").innerText = `🔑 ${selectedMember} — Passwords & Logins (${passwords.length})`;
+      } else {
+        summaryCard.classList.add("hidden");
+        badge.classList.add("hidden");
+        document.getElementById("idSectionTitle").innerText = `🪪 Saved ID Cards (${idCards.length})`;
+        document.getElementById("passSectionTitle").innerText = `🔑 Saved Passwords & Logins (${passwords.length})`;
+      }
+
       document.getElementById("idCardsList").innerHTML = idCards.length
         ? idCards.map(r => {
             const shown = revealedIds.has(r.id);
             const maskedNum = "•".repeat(Math.max(4, r.primary.length - 4)) + r.primary.slice(-4);
-            const imageBlock = r.imageDataUrl
-              ? (shown
-                  ? `<img src="${r.imageDataUrl}" alt="${escapeHtml(r.title)}" class="mt-2 max-h-56 rounded-xl border border-slate-300 object-contain bg-white" />`
-                  : `<div class="mt-2 inline-block text-[11px] px-2.5 py-1 rounded-lg bg-slate-200/80 text-slate-600 font-semibold">🖼️ Image attached (tap Show to view)</div>`)
-              : "";
-
             return `
-              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-start justify-between gap-2">
-                <div class="min-w-0">
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
                   <div class="font-extrabold text-slate-900">${escapeHtml(r.title)} <span class="ml-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">${escapeHtml(r.member)}</span></div>
                   <div class="font-mono text-xs text-slate-700 mt-1">${shown ? escapeHtml(r.primary) : escapeHtml(maskedNum)}</div>
                   ${r.secondary ? `<div class="text-[11px] text-slate-500 mt-0.5">Ref: ${escapeHtml(r.secondary)}</div>` : ""}
                   ${r.notes ? `<div class="text-[11px] text-slate-500 italic mt-0.5">${escapeHtml(r.notes)}</div>` : ""}
-                  ${imageBlock}
+                  ${buildAttachmentsHtml(r, shown)}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button onclick="toggleReveal('${r.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
@@ -508,23 +761,19 @@
               </div>
             `;
           }).join("")
-        : `<p class="text-slate-400 italic">No ID cards saved yet.</p>`;
+        : `<p class="text-slate-400 italic">${selectedMember === "ALL" ? "No ID cards saved yet." : `No ID cards saved for ${escapeHtml(selectedMember)} yet.`}</p>`;
 
       document.getElementById("passwordsList").innerHTML = passwords.length
         ? passwords.map(r => {
             const shown = revealedIds.has(r.id);
-            const imageBlock = r.imageDataUrl && shown
-              ? `<img src="${r.imageDataUrl}" alt="${escapeHtml(r.title)}" class="mt-2 max-h-48 rounded-xl border border-slate-300 object-contain bg-white" />`
-              : "";
-
             return `
-              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-start justify-between gap-2">
-                <div class="min-w-0">
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
                   <div class="font-extrabold text-slate-900">${escapeHtml(r.title)} <span class="ml-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">${escapeHtml(r.member)}</span></div>
                   <div class="text-xs text-slate-700 mt-1">User: <span class="font-mono">${escapeHtml(r.primary)}</span></div>
                   <div class="text-xs text-slate-700 mt-0.5">Pass: <span class="font-mono font-bold">${shown ? escapeHtml(r.secondary) : "••••••••"}</span></div>
                   ${r.notes ? `<div class="text-[11px] text-slate-500 italic mt-0.5">${escapeHtml(r.notes)}</div>` : ""}
-                  ${imageBlock}
+                  ${buildAttachmentsHtml(r, shown)}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button onclick="toggleReveal('${r.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
@@ -537,7 +786,7 @@
               </div>
             `;
           }).join("")
-        : `<p class="text-slate-400 italic">No passwords saved yet.</p>`;
+        : `<p class="text-slate-400 italic">${selectedMember === "ALL" ? "No passwords saved yet." : `No passwords saved for ${escapeHtml(selectedMember)} yet.`}</p>`;
     }
 
     function exportEncryptedBackup() {
