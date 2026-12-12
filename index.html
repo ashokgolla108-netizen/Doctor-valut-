@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family ID & Password Vault</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-16">
+
+  <!-- Top Bar -->
+  <header class="bg-slate-900 text-white px-4 py-3.5 shadow sticky top-0 z-20">
+    <div class="max-w-3xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">🔐</span>
+        <div>
+          <h1 class="text-sm font-bold tracking-wide">Family ID & Password Vault</h1>
+          <p class="text-[11px] text-slate-400">Encrypted locally with your Master Password</p>
+        </div>
+      </div>
+      <button id="lockBtn" onclick="lockVault()" class="hidden bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700">
+        Lock 🔒
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 mt-6">
+
+    <!-- Unlock / Setup Screen -->
+    <section id="authCard" class="bg-white rounded-2xl shadow-md border border-slate-200 p-6 max-w-md mx-auto">
+      <h2 id="authTitle" class="text-lg font-extrabold text-slate-900">Unlock Vault</h2>
+      <p id="authSubtitle" class="text-xs text-slate-500 mt-1">
+        Enter your Master Password to decrypt your family records.
+      </p>
+
+      <div class="mt-4 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Master Password</label>
+          <input id="masterPasswordInput" type="password" placeholder="Enter strong master password"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <div id="confirmPasswordWrap" class="hidden">
+          <label class="block text-xs font-bold text-slate-600 mb-1">Confirm Master Password</label>
+          <input id="confirmPasswordInput" type="password" placeholder="Re-enter master password"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <p id="authError" class="text-xs text-rose-600 font-semibold hidden"></p>
+        <button onclick="handleUnlockOrSetup()" id="authSubmitBtn"
+          class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
+          Unlock Vault
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Vault App -->
+    <section id="vaultApp" class="hidden space-y-5">
+
+      <!-- Member Filter & Backup Actions -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <label class="text-xs font-bold text-slate-600">Family Member:</label>
+          <select id="memberFilter" onchange="renderAll()" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold bg-slate-50">
+            <option value="ALL">All Family Members</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button onclick="addFamilyMemberPrompt()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-300">
+            + Add Member
+          </button>
+          <button onclick="exportEncryptedBackup()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-emerald-200">
+            Export Backup
+          </button>
+          <label class="bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-blue-200 cursor-pointer">
+            Import Backup
+            <input type="file" accept=".json" onchange="importEncryptedBackup(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Add Record Form -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="text-sm font-extrabold text-slate-900 mb-3">Add ID Card or Password Entry</h2>
+        <form id="recordForm" onsubmit="saveRecord(event)" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Record Type</label>
+              <select id="recordKind" onchange="toggleRecordFields()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                <option value="ID">ID Card (Aadhaar / PAN / Voter / etc.)</option>
+                <option value="PASSWORD">Password / Login</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Family Member</label>
+              <select id="recordMember" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" required></select>
+            </div>
+
+            <div>
+              <label id="labelTitle" class="block text-xs font-bold text-slate-600 mb-1">ID Type / Label</label>
+              <input id="recordTitle" type="text" placeholder="e.g. Aadhaar, PAN, Voter ID"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" required />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label id="labelPrimary" class="block text-xs font-bold text-slate-600 mb-1">ID Number</label>
+              <input id="recordPrimary" type="text" placeholder="Enter ID number"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" required />
+            </div>
+            <div>
+              <label id="labelSecondary" class="block text-xs font-bold text-slate-600 mb-1">Enrollment / Issue / Extra Info</label>
+              <input id="recordSecondary" type="text" placeholder="Optional details"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Notes</label>
+            <input id="recordNotes" type="text" placeholder="Optional remarks"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+
+          <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm shadow transition">
+            Save Encrypted Entry
+          </button>
+        </form>
+      </div>
+
+      <!-- ID Cards List -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="text-sm font-extrabold text-slate-900 mb-3">🪪 Saved ID Cards</h2>
+        <div id="idCardsList" class="space-y-2.5 text-xs"></div>
+      </div>
+
+      <!-- Passwords List -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="text-sm font-extrabold text-slate-900 mb-3">🔑 Saved Passwords & Logins</h2>
+        <div id="passwordsList" class="space-y-2.5 text-xs"></div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "family_vault_encrypted_v1";
+    let vaultKey = null;
+    let vaultData = {
+      members: ["Self"],
+      records: []
+    };
+    let revealedIds = new Set();
+
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    function hasExistingVault() {
+      return Boolean(localStorage.getItem(STORAGE_KEY));
+    }
+
+    function initAuthScreen() {
+      const exists = hasExistingVault();
+      document.getElementById("authTitle").innerText = exists ? "Unlock Vault" : "Create Master Password";
+      document.getElementById("authSubtitle").innerText = exists
+        ? "Enter your Master Password to decrypt your family records."
+        : "Set a strong Master Password. It encrypts your data locally and cannot be recovered if forgotten.";
+      document.getElementById("confirmPasswordWrap").classList.toggle("hidden", exists);
+      document.getElementById("authSubmitBtn").innerText = exists ? "Unlock Vault" : "Create & Open Vault";
+    }
+
+    async function deriveKey(password, saltBytes) {
+      const baseKey = await crypto.subtle.importKey(
+        "raw",
+        enc.encode(password),
+        "PBKDF2",
+        false,
+        ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: "PBKDF2",
+          salt: saltBytes,
+          iterations: 150000,
+          hash: "SHA-256"
+        },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    function toBase64(bytes) {
+      return btoa(String.fromCharCode(...bytes));
+    }
+
+    function fromBase64(b64) {
+      return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    }
+
+    async function encryptPayload(obj, password) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveKey(password, salt);
+      const cipherBuffer = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv },
+        key,
+        enc.encode(JSON.stringify(obj))
+      );
+      return {
+        v: 1,
+        salt: toBase64(salt),
+        iv: toBase64(iv),
+        data: toBase64(new Uint8Array(cipherBuffer))
+      };
+    }
+
+    async function decryptPayload(pkg, password) {
+      const salt = fromBase64(pkg.salt);
+      const iv = fromBase64(pkg.iv);
+      const data = fromBase64(pkg.data);
+      const key = await deriveKey(password, salt);
+      const plainBuffer = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv },
+        key,
+        data
+      );
+      return {
+        parsed: JSON.parse(dec.decode(plainBuffer)),
+        key
+      };
+    }
+
+    let currentMasterPassword = "";
+
+    async function saveVault() {
+      if (!currentMasterPassword) return;
+      const encrypted = await encryptPayload(vaultData, currentMasterPassword);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(encrypted));
+    }
+
+    async function handleUnlockOrSetup() {
+      const pw = document.getElementById("masterPasswordInput").value;
+      const errEl = document.getElementById("authError");
+      errEl.classList.add("hidden");
+
+      if (!pw || pw.length < 6) {
+        errEl.innerText = "Master password must be at least 6 characters.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (!hasExistingVault()) {
+        const confirmPw = document.getElementById("confirmPasswordInput").value;
+        if (pw !== confirmPw) {
+          errEl.innerText = "Passwords do not match.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        currentMasterPassword = pw;
+        vaultData = { members: ["Self"], records: [] };
+        await saveVault();
+        openVaultUI();
+      } else {
+        try {
+          const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          const { parsed, key } = await decryptPayload(raw, pw);
+          vaultData = {
+            members: Array.isArray(parsed.members) && parsed.members.length ? parsed.members : ["Self"],
+            records: Array.isArray(parsed.records) ? parsed.records : []
+          };
+          vaultKey = key;
+          currentMasterPassword = pw;
+          openVaultUI();
+        } catch {
+          errEl.innerText = "Incorrect master password or corrupted vault data.";
+          errEl.classList.remove("hidden");
+        }
+      }
+    }
+
+    function openVaultUI() {
+      document.getElementById("authCard").classList.add("hidden");
+      document.getElementById("vaultApp").classList.remove("hidden");
+      document.getElementById("lockBtn").classList.remove("hidden");
+      document.getElementById("masterPasswordInput").value = "";
+      document.getElementById("confirmPasswordInput").value = "";
+      toggleRecordFields();
+      renderAll();
+    }
+
+    function lockVault() {
+      vaultKey = null;
+      currentMasterPassword = "";
+      revealedIds.clear();
+      document.getElementById("vaultApp").classList.add("hidden");
+      document.getElementById("lockBtn").classList.add("hidden");
+      document.getElementById("authCard").classList.remove("hidden");
+      initAuthScreen();
+    }
+
+    function addFamilyMemberPrompt() {
+      const name = prompt("Enter family member name (e.g. Spouse Name, Father, Daughter):");
+      if (!name || !name.trim()) return;
+      const clean = name.trim();
+      if (!vaultData.members.includes(clean)) {
+        vaultData.members.push(clean);
+        saveVault();
+        renderAll();
+      }
+    }
+
+    function toggleRecordFields() {
+      const kind = document.getElementById("recordKind").value;
+      if (kind === "ID") {
+        document.getElementById("labelTitle").innerText = "ID Type / Label";
+        document.getElementById("recordTitle").placeholder = "e.g. Aadhaar, PAN, Voter ID";
+        document.getElementById("labelPrimary").innerText = "ID Number";
+        document.getElementById("recordPrimary").placeholder = "Enter ID number";
+        document.getElementById("labelSecondary").innerText = "Name on Card / Extra Ref";
+        document.getElementById("recordSecondary").placeholder = "Optional";
+      } else {
+        document.getElementById("labelTitle").innerText = "Service / Account Name";
+        document.getElementById("recordTitle").placeholder = "e.g. Bank Portal, Email, Tax Portal";
+        document.getElementById("labelPrimary").innerText = "Username / Mobile / Email";
+        document.getElementById("recordPrimary").placeholder = "Enter login ID";
+        document.getElementById("labelSecondary").innerText = "Password";
+        document.getElementById("recordSecondary").placeholder = "Enter password";
+      }
+    }
+
+    async function saveRecord(e) {
+      e.preventDefault();
+      const kind = document.getElementById("recordKind").value;
+      const member = document.getElementById("recordMember").value;
+      const title = document.getElementById("recordTitle").value.trim();
+      const primary = document.getElementById("recordPrimary").value.trim();
+      const secondary = document.getElementById("recordSecondary").value;
+      const notes = document.getElementById("recordNotes").value.trim();
+
+      if (!title || !primary) return;
+
+      vaultData.records.unshift({
+        id: crypto.randomUUID(),
+        kind,
+        member,
+        title,
+        primary,
+        secondary,
+        notes,
+        updatedAt: new Date().toISOString().slice(0, 10)
+      });
+
+      await saveVault();
+      document.getElementById("recordForm").reset();
+      document.getElementById("recordMember").value = member;
+      toggleRecordFields();
+      renderAll();
+    }
+
+    function toggleReveal(id) {
+      if (revealedIds.has(id)) revealedIds.delete(id);
+      else revealedIds.add(id);
+      renderAll();
+    }
+
+    async function deleteRecord(id) {
+      if (!confirm("Delete this entry permanently?")) return;
+      vaultData.records = vaultData.records.filter(r => r.id !== id);
+      await saveVault();
+      renderAll();
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderAll() {
+      const filterSelect = document.getElementById("memberFilter");
+      const currentFilter = filterSelect.value;
+      filterSelect.innerHTML = `<option value="ALL">All Family Members</option>` +
+        vaultData.members.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+      filterSelect.value = vaultData.members.includes(currentFilter) || currentFilter === "ALL" ? currentFilter : "ALL";
+
+      const memberSelect = document.getElementById("recordMember");
+      const currentMember = memberSelect.value;
+      memberSelect.innerHTML = vaultData.members.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+      if (vaultData.members.includes(currentMember)) memberSelect.value = currentMember;
+
+      const selectedMember = filterSelect.value;
+      const filtered = vaultData.records.filter(r => selectedMember === "ALL" || r.member === selectedMember);
+
+      const idCards = filtered.filter(r => r.kind === "ID");
+      const passwords = filtered.filter(r => r.kind === "PASSWORD");
+
+      document.getElementById("idCardsList").innerHTML = idCards.length
+        ? idCards.map(r => {
+            const shown = revealedIds.has(r.id);
+            const maskedNum = "•".repeat(Math.max(4, r.primary.length - 4)) + r.primary.slice(-4);
+            return `
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-extrabold text-slate-900">${escapeHtml(r.title)} <span class="ml-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">${escapeHtml(r.member)}</span></div>
+                  <div class="font-mono text-xs text-slate-700 mt-1">${shown ? escapeHtml(r.primary) : escapeHtml(maskedNum)}</div>
+                  ${r.secondary ? `<div class="text-[11px] text-slate-500 mt-0.5">Ref: ${escapeHtml(r.secondary)}</div>` : ""}
+                  ${r.notes ? `<div class="text-[11px] text-slate-500 italic mt-0.5">${escapeHtml(r.notes)}</div>` : ""}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="toggleReveal('${r.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
+                    ${shown ? "Hide" : "Show"}
+                  </button>
+                  <button onclick="deleteRecord('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 font-bold text-rose-700 hover:bg-rose-100">
+                    Del
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<p class="text-slate-400 italic">No ID cards saved yet.</p>`;
+
+      document.getElementById("passwordsList").innerHTML = passwords.length
+        ? passwords.map(r => {
+            const shown = revealedIds.has(r.id);
+            return `
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-extrabold text-slate-900">${escapeHtml(r.title)} <span class="ml-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">${escapeHtml(r.member)}</span></div>
+                  <div class="text-xs text-slate-700 mt-1">User: <span class="font-mono">${escapeHtml(r.primary)}</span></div>
+                  <div class="text-xs text-slate-700 mt-0.5">Pass: <span class="font-mono font-bold">${shown ? escapeHtml(r.secondary) : "••••••••"}</span></div>
+                  ${r.notes ? `<div class="text-[11px] text-slate-500 italic mt-0.5">${escapeHtml(r.notes)}</div>` : ""}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="toggleReveal('${r.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
+                    ${shown ? "Hide" : "Show"}
+                  </button>
+                  <button onclick="deleteRecord('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 font-bold text-rose-700 hover:bg-rose-100">
+                    Del
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<p class="text-slate-400 italic">No passwords saved yet.</p>`;
+    }
+
+    function exportEncryptedBackup() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return alert("No vault data found.");
+      const blob = new Blob([raw], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `family_vault_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importEncryptedBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed.data || !parsed.salt || !parsed.iv) {
+            return alert("Invalid encrypted backup file.");
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+          alert("Encrypted backup imported. Please unlock with the backup's Master Password.");
+          lockVault();
+        } catch {
+          alert("Could not read backup file.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    initAuthScreen();
+  </script>
+</body>
+</html>
